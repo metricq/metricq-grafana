@@ -4,7 +4,7 @@ setup(
     name="metricq_grafana",
     version="0.1",
     author="TU Dresden",
-    python_requires=">=3.5",
+    python_requires=">=3.11",
     packages=["metricq_grafana"],
     scripts=[],
     entry_points="""
@@ -19,7 +19,7 @@ setup(
         "click-completion",
         "click_log",
         "colorama",
-        "metricq ~= 4.1.0",
+        "metricq ~= 6.0",
         "aiocache",
     ],
     extras_require={"journallogger": ["systemd"]},
