@@ -5,10 +5,6 @@ A MetricQ sink, which can anwser requests of the grafana-metricq-source.
 
 ## Deployment with Docker
 
-### Prerequisites
-This needs the metricq-python docker image present on the deployment system
-- run `make docker` in MetricQ main repository
-
 ### Build an image
 
 The configuration is passed as build arguments:
