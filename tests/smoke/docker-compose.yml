@@ -1,0 +1,84 @@
+# Smoke test stack: a source publishes one metric, metricq-db-hta stores it and
+# metricq-grafana answers search/metadata/history requests for it.
+#
+# Everything but the grafana image comes from the published :edge images.  Override
+#   MANAGER_IMAGE / DB_HTA_IMAGE
+# to test a local build.  Only metricq-grafana's HTTP port is published.
+x-restart: &restart
+  restart: unless-stopped
+
+services:
+  rabbitmq-server:
+    image: rabbitmq:management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: admin
+      RABBITMQ_DEFAULT_PASS: admin
+      RABBITMQ_DEFAULT_VHOST: /
+
+  couchdb-server:
+    image: couchdb:3
+    environment:
+      COUCHDB_USER: admin
+      COUCHDB_PASSWORD: admin
+
+  # Creates the config database and the documents of the clients below.
+  couchdb-setup:
+    image: curlimages/curl:latest
+    depends_on:
+      - couchdb-server
+    volumes:
+      - ./couchdb-setup.sh:/setup.sh:ro
+    entrypoint: ["/bin/sh", "/setup.sh"]
+
+  metricq-manager:
+    <<: *restart
+    image: ${MANAGER_IMAGE:-ghcr.io/metricq/metricq-manager:edge}
+    command: >-
+      --couchdb-url http://couchdb-server:5984 --couchdb-user admin --couchdb-password admin
+      amqp://admin:admin@rabbitmq-server/ vhost:/
+    depends_on:
+      rabbitmq-server:
+        condition: service_started
+      couchdb-setup:
+        condition: service_completed_successfully
+
+  db-hta-smoke:
+    <<: *restart
+    image: ${DB_HTA_IMAGE:-ghcr.io/metricq/metricq-db-hta:edge}
+    environment:
+      token: db-hta-smoke
+      metricq_url: amqp://admin:admin@rabbitmq-server
+      wait_for_rabbitmq_url: rabbitmq-server:5672
+      WAITFORIT_TIMEOUT: 0
+    depends_on:
+      - metricq-manager
+    volumes:
+      - hta-data:/var/hta
+
+  metricq-grafana:
+    <<: *restart
+    build:
+      context: ../..
+    image: metricq-grafana:smoke
+    command: amqp://admin:admin@rabbitmq-server
+    depends_on:
+      - metricq-manager
+    ports:
+      - "127.0.0.1:${SMOKE_GRAFANA_PORT:-24000}:4000"
+
+  # Publishes `smoke.metric` once per second.  Uses the grafana image because it already
+  # contains metricq.
+  smoke-source:
+    <<: *restart
+    image: metricq-grafana:smoke
+    pull_policy: never
+    entrypoint: ["python", "/smoke/source.py"]
+    environment:
+      METRICQ_URL: amqp://admin:admin@rabbitmq-server
+    volumes:
+      - ./source.py:/smoke/source.py:ro
+    depends_on:
+      - metricq-grafana
+
+volumes:
+  hta-data:

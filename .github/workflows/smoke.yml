@@ -1,0 +1,32 @@
+name: Smoke test
+
+# Starts RabbitMQ, CouchDB, the manager and metricq-db-hta (published :edge images), publishes
+# one metric, and queries metricq-grafana for it over HTTP (search, metadata, history).
+# See tests/smoke/.
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Run smoke test
+        run: tests/smoke/run.sh
+      - name: Upload logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-logs
+          path: tests/smoke/smoke-logs/
